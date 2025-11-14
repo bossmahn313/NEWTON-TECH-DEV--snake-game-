@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Newton Tech Snake Game</title>
+<style>
+    body {
+        margin: 0;
+        overflow: hidden;
+        background: black;
+        font-family: monospace;
+        color: lime;
+    }
+    canvas {
+        display: block;
+        margin: 0 auto;
+        background: rgba(0,0,0,0.8);
+        border: 2px solid lime;
+    }
+    #score {
+        position: absolute;
+        top: 10px;
+        left: 50%;
+        transform: translateX(-50%);
+        font-size: 24px;
+    }
+    #restartBtn, #difficulty {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        font-size: 20px;
+        padding: 10px 20px;
+        border: none;
+        cursor: pointer;
+    }
+    #restartBtn {
+        display: none;
+        background: lime;
+        color: black;
+    }
+    #restartBtn:hover {
+        background: #00ff00;
+    }
+    #difficulty {
+        display: block;
+        background: rgba(0,255,0,0.8);
+        color: black;
+        font-size: 22px;
+    }
+    .controls {
+        position: absolute;
+        bottom: 20px;
+        left: 50%;
+        transform: translateX(-50%);
+        display: grid;
+        grid-template-columns: repeat(3, 80px);
+        grid-template-rows: repeat(2, 80px);
+        gap: 15px;
+    }
+    .control-btn {
+        width: 80px;
+        height: 80px;
+        background: rgba(0,255,0,0.6);
+        color: black;
+        font-size: 32px;
+        border: none;
+        border-radius: 15px;
+        cursor: pointer;
+        user-select: none;
+    }
+    .control-btn:active {
+        background: lime;
+    }
+    .empty { background: transparent; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="score">Score: 0</div>
+<button id="restartBtn">Restart Game</button>
+<select id="difficulty">
+    <option value="200">Easy</option>
+    <option value="150" selected>Normal</option>
+    <option value="100">Hard</option>
+</select>
+<canvas id="gameCanvas" width="608" height="608"></canvas>
+
+<!-- Touch Controls -->
+<div class="controls">
+    <button class="empty"></button>
+    <button class="control-btn" id="upBtn">↑</button>
+    <button class="empty"></button>
+    <button class="control-btn" id="leftBtn">←</button>
+    <button class="control-btn" id="downBtn">↓</button>
+    <button class="control-btn" id="rightBtn">→</button>
+</div>
+
+<script>
+// ----- MATRIX BACKGROUND -----
+const canvasBG = document.createElement("canvas");
+const ctxBG = canvasBG.getContext("2d");
+canvasBG.width = window.innerWidth;
+canvasBG.height = window.innerHeight;
+document.body.appendChild(canvasBG);
+canvasBG.style.position = "fixed";
+canvasBG.style.top = 0;
+canvasBG.style.left = 0;
+canvasBG.style.zIndex = -1;
+
+const letters = "01";
+const fontSize = 16;
+const drops = [];
+for(let x = 0; x < canvasBG.width/fontSize; x++) drops[x] = 1;
+
+function drawMatrix() {
+    ctxBG.fillStyle = "rgba(0,0,0,0.05)";
+    ctxBG.fillRect(0,0,canvasBG.width,canvasBG.height);
+    ctxBG.fillStyle = "lime";
+    ctxBG.font = fontSize + "px monospace";
+    for(let i = 0; i < drops.length; i++){
+        const text = letters.charAt(Math.floor(Math.random()*letters.length));
+        ctxBG.fillText(text, i*fontSize, drops[i]*fontSize);
+        if(drops[i]*fontSize > canvasBG.height && Math.random() > 0.975) drops[i] = 0;
+        drops[i]++;
+    }
+}
+setInterval(drawMatrix, 50);
+
+// ----- SNAKE GAME -----
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+const box = 32;
+let snake, direction, food, score, game, speed;
+const scoreEl = document.getElementById("score");
+const restartBtn = document.getElementById("restartBtn");
+const difficulty = document.getElementById("difficulty");
+
+// Initialize game
+function initGame() {
+    snake = [{ x: 8*box, y: 8*box }];
+    direction = "RIGHT";
+    food = { x: Math.floor(Math.random()*17+1)*box, y: Math.floor(Math.random()*17+1)*box };
+    score = 0;
+    scoreEl.innerText = "Score: " + score;
+    restartBtn.style.display = "none";
+    if(game) clearInterval(game);
+    speed = parseInt(difficulty.value);
+    game = setInterval(draw, speed);
+}
+
+// Keyboard controls
+document.addEventListener("keydown", function(event){
+    if(event.key === "ArrowUp" && direction !== "DOWN") direction = "UP";
+    if(event.key === "ArrowDown" && direction !== "UP") direction = "DOWN";
+    if(event.key === "ArrowLeft" && direction !== "RIGHT") direction = "LEFT";
+    if(event.key === "ArrowRight" && direction !== "LEFT") direction = "RIGHT";
+});
+
+// Touch buttons
+document.getElementById("upBtn").addEventListener("click", ()=>{ if(direction!=="DOWN") direction="UP"; });
+document.getElementById("downBtn").addEventListener("click", ()=>{ if(direction!=="UP") direction="DOWN"; });
+document.getElementById("leftBtn").addEventListener("click", ()=>{ if(direction!=="RIGHT") direction="LEFT"; });
+document.getElementById("rightBtn").addEventListener("click", ()=>{ if(direction!=="LEFT") direction="RIGHT"; });
+
+// Change difficulty dynamically
+difficulty.addEventListener("change", ()=>{
+    if(game) clearInterval(game);
+    speed = parseInt(difficulty.value);
+    game = setInterval(draw, speed);
+});
+
+// Collision with self
+function collision(head, array){
+    for(let i=0;i<array.length;i++){
+        if(head.x===array[i].x && head.y===array[i].y) return true;
+    }
+    return false;
+}
+
+// Draw everything
+function draw(){
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+
+    // Draw snake
+    for(let i=0;i<snake.length;i++){
+        ctx.fillStyle = (i===0) ? "lime" : "green";
+        ctx.beginPath();
+        ctx.arc(snake[i].x+box/2, snake[i].y+box/2, box/2, 0, 2*Math.PI);
+        ctx.fill();
+    }
+
+    // Draw food
+    ctx.fillStyle = "red";
+    ctx.beginPath();
+    ctx.arc(food.x+box/2, food.y+box/2, box/2, 0, 2*Math.PI);
+    ctx.fill();
+
+    // Move snake
+    let snakeX = snake[0].x;
+    let snakeY = snake[0].y;
+    if(direction==="LEFT") snakeX-=box;
+    if(direction==="RIGHT") snakeX+=box;
+    if(direction==="UP") snakeY-=box;
+    if(direction==="DOWN") snakeY+=box;
+
+    // Eat food
+    if(snakeX===food.x && snakeY===food.y){
+        score++;
+        scoreEl.innerText = "Score: "+score;
+        food = { x: Math.floor(Math.random()*17+1)*box, y: Math.floor(Math.random()*17+1)*box };
+    } else snake.pop();
+
+    let newHead = { x:snakeX, y:snakeY };
+
+    // Game over
+    if(snakeX<0 || snakeX>=canvas.width || snakeY<0 || snakeY>=canvas.height || collision(newHead,snake)){
+        clearInterval(game);
+        restartBtn.style.display="block";
+        return;
+    }
+
+    snake.unshift(newHead);
+}
+
+// Restart button
+restartBtn.addEventListener("click", initGame);
+
+// Start game
+initGame();
+</script>
+</body>
+</html>
